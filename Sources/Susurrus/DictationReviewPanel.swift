@@ -745,10 +745,11 @@ final class DictationReviewPanel: NSPanel {
 
     /// Say (or stop saying) that the microphone is delivering only silence.
     /// Listening only; logs each change so the debug log shows when it began.
-    func showMicSilent(_ silent: Bool) {
+    func showMicSilent(_ silent: Bool, peak: Float? = nil) {
         guard model.phase == .recording, model.micSilent != silent else { return }
         model.micSilent = silent
-        traceApp("Review panel: microphone \(silent ? "silent — warning shown" : "has sound again")")
+        let level = peak.map { String(format: " (peak %.5f)", $0) } ?? ""
+        traceApp("Review panel: microphone \(silent ? "silent — warning shown" : "has sound again")\(level)")
     }
 
     /// The mic has closed; show that the final decode is running.

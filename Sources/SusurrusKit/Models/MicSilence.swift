@@ -15,6 +15,24 @@ public enum MicSilence {
 
     public static func isDead(peak: Float) -> Bool { peak < deadPeak }
 
+    /// Whether to warn, polled through one listening session. Only a mic
+    /// that has delivered nothing since the session began is dead: pauses
+    /// in speech also fall below -80 dBFS here (the checker fired 18 times
+    /// in 5 of 7 normal sessions on 11-30), and a stuck `coreaudiod` never
+    /// delivers a single sample above the floor.
+    public struct SessionWatch: Sendable {
+        public private(set) var heardSound = false
+
+        public init() {}
+
+        /// Feeds the latest window's peak; returns whether the warning
+        /// should show. Once sound has been heard it never shows again.
+        public mutating func shouldWarn(peak: Float) -> Bool {
+            if !isDead(peak: peak) { heardSound = true }
+            return !heardSound
+        }
+    }
+
     public static func peak<C: Collection>(of samples: C) -> Float where C.Element == Float {
         samples.reduce(Float(0)) { max($0, abs($1)) }
     }

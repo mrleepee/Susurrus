@@ -36,4 +36,28 @@ struct MicSilenceTests {
         let service = StreamingTranscriptionService()
         #expect(await service.recentPeak(seconds: MicSilence.window) == nil)
     }
+
+    @Test("A pause after speech never warns (11-28 to 12-01)")
+    func pauseAfterSpeech() {
+        var watch = MicSilence.SessionWatch()
+        let w1 = watch.shouldWarn(peak: 0.2)
+        #expect(!w1)
+        let w2 = watch.shouldWarn(peak: 0)
+        #expect(!w2)
+        let w3 = watch.shouldWarn(peak: 0.00002)
+        #expect(!w3)
+    }
+
+    @Test("A mic silent from the start warns until sound arrives")
+    func deadFromStart() {
+        var watch = MicSilence.SessionWatch()
+        let w4 = watch.shouldWarn(peak: 0)
+        #expect(w4)
+        let w5 = watch.shouldWarn(peak: 0.00003)
+        #expect(w5)
+        let w6 = watch.shouldWarn(peak: 0.01)
+        #expect(!w6)
+        let w7 = watch.shouldWarn(peak: 0)
+        #expect(!w7)
+    }
 }
