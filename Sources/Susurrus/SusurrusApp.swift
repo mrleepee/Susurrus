@@ -750,11 +750,14 @@ struct SusurrusApp: App {
             // stuck coreaudiod otherwise just looks like a blank panel.
             let micSession = panel.sessionID
             Task { @MainActor in
+                var watch = MicSilence.SessionWatch()
                 while panel.sessionID == micSession, state.recordingState == .streaming {
                     try? await Task.sleep(for: .seconds(1))
                     guard panel.sessionID == micSession, state.recordingState == .streaming else { break }
                     if let peak = await streaming.recentPeak(seconds: MicSilence.window) {
-                        panel.showMicSilent(MicSilence.isDead(peak: peak))
+                        panel.showMicSilent(watch.shouldWarn(peak: peak), peak: peak)
+                        // Sound heard: the mic works, stop polling.
+                        if watch.heardSound { break }
                     }
                 }
             }

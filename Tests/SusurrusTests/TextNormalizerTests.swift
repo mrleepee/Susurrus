@@ -53,6 +53,7 @@ struct TextNormalizerTests {
         ("I don'tthink so", "I don't think so"),
         ("we don't have the budget, but. I do want it", "we don't have the budget, but I do want it"),
         ("edit settings local dot json", "edit settings local.json"),
+        ("Potentially, it's. Not too hard", "Potentially, it's not too hard"),
     ])
     func qwenSlips(input: String, expected: String) {
         #expect(TextNormalizer.normalize(input) == expected)
@@ -67,7 +68,11 @@ struct TextNormalizerTests {
         ("we have thirty-one thousand rows", "we have 31,000 rows"),
         ("over one million records", "over 1 million records"),
         ("about seven point five", "about 7.5"),
-        ("from one to one hundred", "from one to 100"),
+        ("from one to one hundred", "from 1 to 100"),
+        ("delivery four to five days", "delivery 4 to 5 days"),
+        ("he projected the six euros", "he projected the 6 euros"),
+        ("from one to three euros", "from 1 to 3 euros"),
+        ("maybe two or three hours", "maybe 2 or 3 hours"),
         ("move it to EC two", "move it to EC2"),
         ("read it from S three", "read it from S3"),
         ("rank with BM twenty five", "rank with BM25"),
@@ -95,6 +100,8 @@ struct TextNormalizerTests {
         "It's two of them",
         "what are you afraid of. Then we left",
         "the dot product of two vectors",
+        "it costs one euro",
+        "one or two of them",
     ])
     func ordinary(input: String) {
         #expect(TextNormalizer.normalize(input) == input)

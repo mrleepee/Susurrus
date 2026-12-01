@@ -168,7 +168,7 @@ public enum TextNormalizer {
     }
 
     private static let splitRegex = try! NSRegularExpression(
-        pattern: "(?<![\\p{L}\\p{N}'’\\-])((?i:and|but|or|the|an|my|your|our|their|because))\\.[ \\t]+(\\p{Lu}[\\p{L}'’]*)"
+        pattern: "(?<![\\p{L}\\p{N}'’\\-])((?i:and|but|or|the|an|my|your|our|their|because|it's|it’s))\\.[ \\t]+(\\p{Lu}[\\p{L}'’]*)"
     )
 
     /// "settings dot json" → "settings.json".
@@ -400,13 +400,29 @@ public enum TextNormalizer {
             || ((run.words.count > 1 || run.value >= 10 || ((percent || unit || kilo) && run.value > 1))
                 && !TranscriptCorrector.isSentenceStart(range.lowerBound, in: text))
         guard qualifies else { return nil }
+
+        // A range reads one way: "four to five days" → "4 to 5 days", not
+        // "four to 5 days" (11-29). The first number is a single word under
+        // ten, so it was left alone on its own and nothing else edited it.
+        var start = range.lowerBound
+        var lead = ""
+        if !all, i >= 2, onlySpaces(text[tokens[i - 1].range.upperBound..<tokens[i].range.lowerBound]),
+           ["to", "or"].contains(tokens[i - 1].lower),
+           onlySpaces(text[tokens[i - 2].range.upperBound..<tokens[i - 1].range.lowerBound]),
+           let first = numberValue[tokens[i - 2].lower], first < 10,
+           i < 3 || numberValue[tokens[i - 3].lower] == nil,
+           i < 3 || !isJoinableAcronym(tokens[i - 3].text),
+           !TranscriptCorrector.isSentenceStart(tokens[i - 2].range.lowerBound, in: text) {
+            start = tokens[i - 2].range.lowerBound
+            lead = "\(first) \(tokens[i - 1].text) "
+        }
         if percent, let next {
-            return (range.lowerBound..<next.range.upperBound, rendered + "%", run.end + 1)
+            return (start..<next.range.upperBound, lead + rendered + "%", run.end + 1)
         }
         if kilo, let next {
-            return (range.lowerBound..<next.range.upperBound, rendered + "k", run.end + 1)
+            return (start..<next.range.upperBound, lead + rendered + "k", run.end + 1)
         }
-        return (range, rendered, run.end)
+        return (start..<range.upperBound, lead + rendered, run.end)
     }
 
     private struct Token {
@@ -571,6 +587,8 @@ public enum TextNormalizer {
         "hosts", "nodes", "entries", "threads", "cores", "servers", "instances", "submissions",
         "records", "documents", "rows", "users", "items", "files", "gb", "mb", "tb", "kb", "gigabytes",
         "megabytes", "terabytes", "times", "people", "steps", "pages", "tokens", "terms", "words",
+        // "six euros" stayed in words (11-30): plural money is a unit too.
+        "euros", "pounds", "dollars", "pence", "cents", "quid", "bucks",
     ]
 
     private static let currencyWords: Set<String> = [
