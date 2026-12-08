@@ -111,4 +111,61 @@ struct TextNormalizerTests {
     func scorerMode() {
         #expect(TextNormalizer.spokenNumbers("Twenty four and one", all: true) == "24 and 1")
     }
+
+    // MARK: - Daily reviews 12-02 to 12-07
+
+    @Test("A bare \"I.\" is a pause, not a sentence end", arguments: [
+        ("We basically finished it. I. Don't know why", "We basically finished it. I don't know why"),
+        ("expanding explanations. I. Think they might be", "expanding explanations. I think they might be"),
+        ("ECS or some other place. I. Want an end-to-end test", "ECS or some other place. I want an end-to-end test"),
+        ("but I. Know it works", "but I know it works"),
+    ])
+    func bareIPause(input: String, expected: String) {
+        #expect(TextNormalizer.normalize(input) == expected)
+    }
+
+    @Test("\"I.\" after a spelt letter or a capitalised word stays a sentence end", arguments: [
+        "AWS and not from the A P I. Table checks first",
+        "after World War I. The economy",
+        "the A.P.I. Table checks",
+        "I. Datavid is the company",
+    ])
+    func iSentenceEndKept(input: String) {
+        #expect(TextNormalizer.normalize(input) == input)
+    }
+
+    @Test("A function word after a sentence-initial word is lowercased", arguments: [
+        ("It Could be we don't have enough tests", "It could be we don't have enough tests"),
+        ("Done. It Could be worse", "Done. It could be worse"),
+    ])
+    func sentenceStartNeighbour(input: String, expected: String) {
+        #expect(TextNormalizer.normalize(input) == expected)
+    }
+
+    @Test("Titles at a sentence start keep their capitals", arguments: [
+        "Back To The Future is a film",
+        "Game Of Thrones was long",
+        "We watched Back To The Future",
+    ])
+    func sentenceStartTitles(input: String) {
+        #expect(TextNormalizer.normalize(input) == input)
+    }
+
+    @Test("A range left in words at a sentence start stays in words", arguments: [
+        "Twenty-five to thirty minutes, probably.",
+        "Four to twelve people.",
+    ])
+    func sentenceStartRange(input: String) {
+        #expect(TextNormalizer.normalize(input) == input)
+    }
+
+    @Test("Mid-sentence ranges still become digits", arguments: [
+        ("it takes twenty-five to thirty minutes", "it takes 25 to 30 minutes"),
+        ("about four to five days", "about 4 to 5 days"),
+        ("Then thirty minutes later", "Then 30 minutes later"),
+    ])
+    func midSentenceRange(input: String, expected: String) {
+        #expect(TextNormalizer.normalize(input) == expected)
+    }
+
 }

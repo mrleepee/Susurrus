@@ -356,6 +356,12 @@ public final class CorrectionLearningManager: CorrectionLearning, @unchecked Sen
             // not mishearings: a rule would rewrite every future "they".
             if Self.isReword(match: match, replacement: replacement) { continue }
 
+            // Never learn a rule that rewrites a vocabulary term. "Niko" →
+            // "explainer" (12-07) was a one-off mishearing; a second sighting
+            // would have activated it and rewritten the friend's name in
+            // every later dictation, undoing a term the user added on purpose.
+            if existingTerms.contains(match) { continue }
+
             let matchIsCommonPhrase = Self.isRiskyCommonPhraseMatch(match: match, replacement: replacement)
 
             // Multi-word matches never fast-path, whatever the replacement.
