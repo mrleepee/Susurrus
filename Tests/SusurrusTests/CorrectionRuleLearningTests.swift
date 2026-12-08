@@ -404,4 +404,18 @@ struct CorrectionRuleLearningTests {
         #expect(tokens.map(\.display) == ["costs", "£70", "up", "5%", "roughly"])
         #expect(tokens.map(\.key) == ["costs", "70", "up", "5", "roughly"])
     }
+
+    // MARK: - Vocabulary terms (review 12-07)
+
+    @Test("No rule is learned whose match is a vocabulary term")
+    func noRuleOnVocabularyTerm() {
+        let (mgr, vocab) = makeManagers()
+        vocab.addEntry(VocabularyEntry(term: "Niko", category: .custom))
+        for _ in 0..<2 {
+            mgr.recordCorrection(raw: "we need a short Niko video", edited: "we need a short explainer video")
+        }
+        #expect(!mgr.rules().contains { $0.match == "niko" })
+        #expect(vocab.entries().contains { $0.term == "Niko" })
+    }
+
 }

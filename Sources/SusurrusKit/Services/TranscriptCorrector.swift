@@ -101,9 +101,24 @@ public struct TranscriptCorrector: TranscriptCorrecting {
         for window in Self.windows(over: tokens, in: text) {
             guard !Self.overlapsAny(window.span, claimed) else { continue }
             let key = window.words.joined(separator: " ").lowercased()
-            guard let rule = byMatch[key] else { continue }
-
             let original = String(text[window.range])
+            // "Dev4's forest" (12-04): match a possessive on its stem and put
+            // the "'s" back, as the vocabulary pass does. Not when the stem
+            // is an everyday word, where "'s" is usually "is" ("it's").
+            var possessive: String?
+            let rule: CorrectionRule
+            if let exact = byMatch[key] {
+                rule = exact
+            } else if let suffix = Self.possessiveSuffix(of: original),
+                      let stemRule = byMatch[String(key.dropLast(suffix.count))],
+                      let lastWord = window.words.last,
+                      !CommonWords.top.contains(Self.normalize(String(lastWord.dropLast(suffix.count)))) {
+                rule = stemRule
+                possessive = suffix
+            } else {
+                continue
+            }
+
             var replacement = rule.replacement
             // Preserve sentence-initial capitalization, but only when the
             // replacement carries no intentional casing of its own.
@@ -112,6 +127,7 @@ public struct TranscriptCorrector: TranscriptCorrecting {
                Self.isSentenceStart(window.range.lowerBound, in: text) {
                 replacement = replacement.prefix(1).uppercased() + replacement.dropFirst()
             }
+            replacement += possessive ?? ""
             // A no-op still claims its span (matching applyVocabulary) so
             // an inner single-word rule can't re-match a fragment of a
             // wider window that resolved to the original text.

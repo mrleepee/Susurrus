@@ -161,15 +161,47 @@ public enum TextNormalizer {
             let next = ns.substring(with: match.range(at: 2))
             guard let range = Range(match.range, in: result) else { continue }
             let previous = ns.substring(with: match.range(at: 1))
-            let fixedNext = functionWords.contains(next.lowercased()) && next != "I" ? next.lowercased() : next
+            let fixedNext: String
+            if previous == "I" {
+                // "I. Don't know", "I. Think they": a bare "I" never ends a
+                // sentence, but "A P I. Table" (spelt letters) and "War I. The"
+                // (a numeral) do, so the word before "I" must be lowercase.
+                // Only before an everyday word ("Don't", "Think", "Want"),
+                // which is lowercased; "I. Datavid" keeps its stop.
+                let lower = next.lowercased()
+                let bare = lower.filter { $0 != "'" && $0 != "’" }
+                guard !wordBeforeIsLetterOrCapital(match.range.location, in: ns),
+                      next != "I", isPlainTitleCase(next),
+                      functionWords.contains(lower) || CommonWords.top.contains(bare) else { continue }
+                fixedNext = lower
+            } else {
+                fixedNext = functionWords.contains(next.lowercased()) && next != "I" ? next.lowercased() : next
+            }
             result.replaceSubrange(range, with: previous + " " + fixedNext)
         }
         return result
     }
 
     private static let splitRegex = try! NSRegularExpression(
-        pattern: "(?<![\\p{L}\\p{N}'’\\-])((?i:and|but|or|the|an|my|your|our|their|because|it's|it’s))\\.[ \\t]+(\\p{Lu}[\\p{L}'’]*)"
+        pattern: "(?<![\\p{L}\\p{N}'’\\-.])((?i:and|but|or|the|an|my|your|our|their|because|it's|it’s)|I)\\.[ \\t]+(\\p{Lu}[\\p{L}'’]*)"
     )
+
+    /// Whether the word right before `location` (spaces only between) is a
+    /// single letter or starts with a capital: "A P I.", "War I.".
+    private static func wordBeforeIsLetterOrCapital(_ location: Int, in ns: NSString) -> Bool {
+        let before = ns.substring(to: location)
+        guard let last = before.last, last == " " || last == "\t" else { return false }
+        let trimmed = before.trimmingCharacters(in: .whitespaces)
+        guard let lastChar = trimmed.last, lastChar.isLetter else { return false }
+        let word = trimmed.reversed().prefix(while: { $0.isLetter || $0 == "'" || $0 == "’" })
+        return word.count == 1 || String(word.reversed()).first?.isUppercase == true
+    }
+
+    /// "Don't", "Think": a capital followed only by lowercase letters.
+    private static func isPlainTitleCase(_ word: String) -> Bool {
+        guard let first = word.first, first.isUppercase else { return false }
+        return !word.dropFirst().contains(where: \.isUppercase)
+    }
 
     /// "settings dot json" → "settings.json".
     static func spokenFileNames(_ text: String) -> String {
@@ -238,7 +270,19 @@ public enum TextNormalizer {
         let nextWord = after.split(whereSeparator: { !$0.isLetter && $0 != "'" && $0 != "’" }).first
         let beforeIsAdjacent = before.last.map { $0 == " " } ?? false
         let afterIsAdjacent = after.first.map { $0 == " " } ?? false
-        return (beforeIsAdjacent && isTitle(previousWord)) || (afterIsAdjacent && isTitle(nextWord))
+        // A previous word that starts the sentence is capitalised by
+        // position, not as part of a title: "It Could be" (12-01). A title
+        // at a sentence start still has a capitalised word after the
+        // function word ("Back To The Future", "Game Of Thrones").
+        let previousStartsSentence: Bool = {
+            guard let word = previousWord else { return false }
+            let trimmed = before.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasSuffix(word) else { return false }
+            let start = trimmed.index(trimmed.endIndex, offsetBy: -word.count)
+            return TranscriptCorrector.isSentenceStart(start, in: trimmed)
+        }()
+        return (beforeIsAdjacent && !previousStartsSentence && isTitle(previousWord))
+            || (afterIsAdjacent && isTitle(nextWord))
     }
 
     // MARK: - Repeats
@@ -400,6 +444,20 @@ public enum TextNormalizer {
             || ((run.words.count > 1 || run.value >= 10 || ((percent || unit || kilo) && run.value > 1))
                 && !TranscriptCorrector.isSentenceStart(range.lowerBound, in: text))
         guard qualifies else { return nil }
+
+        // "Twenty-five to thirty minutes" (12-03): the first number stays in
+        // words at a sentence start, so the second one does too.
+        if !all, i >= 2, ["to", "or"].contains(tokens[i - 1].lower),
+           onlySpaces(text[tokens[i - 1].range.upperBound..<tokens[i].range.lowerBound]),
+           onlySpaces(text[tokens[i - 2].range.upperBound..<tokens[i - 1].range.lowerBound]),
+           numberValue[tokens[i - 2].lower] != nil {
+            var k = i - 2
+            while k > 0, numberValue[tokens[k - 1].lower] != nil,
+                  [" ", "-"].contains(String(text[tokens[k - 1].range.upperBound..<tokens[k].range.lowerBound])) {
+                k -= 1
+            }
+            if TranscriptCorrector.isSentenceStart(tokens[k].range.lowerBound, in: text) { return nil }
+        }
 
         // A range reads one way: "four to five days" → "4 to 5 days", not
         // "four to 5 days" (11-29). The first number is a single word under

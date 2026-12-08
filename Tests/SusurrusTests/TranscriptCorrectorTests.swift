@@ -314,6 +314,34 @@ struct TranscriptCorrectorTests {
         #expect(TranscriptCorrector.normalize("Lead's") == "leads")
         #expect(TranscriptCorrector.normalize("242 C3") == "242c3")
     }
+
+    // MARK: - Possessive rule matches (review 12-04)
+
+    @Test("A rule matches a possessive and keeps the 's")
+    func rulePossessive() {
+        let rule = CorrectionRule(match: "dev4", replacement: "dev-full")
+        let outcome = corrector.correct(
+            "It runs on Dev4 and Dev4's forest is bigger.",
+            vocabulary: [],
+            rules: [rule]
+        )
+        #expect(outcome.text == "It runs on dev-full and dev-full's forest is bigger.")
+    }
+
+    @Test("A name rule keeps the possessive")
+    func ruleNamePossessive() {
+        let rule = CorrectionRule(match: "devia", replacement: "Divya")
+        let outcome = corrector.correct("I read devia's notes.", vocabulary: [], rules: [rule])
+        #expect(outcome.text == "I read Divya's notes.")
+    }
+
+    @Test("A rule on an everyday word does not match its contraction")
+    func ruleNotContraction() {
+        let rule = CorrectionRule(match: "it", replacement: "IT")
+        let outcome = corrector.correct("it's fine", vocabulary: [], rules: [rule])
+        #expect(outcome.text == "it's fine")
+    }
+
 }
 
 @Suite("CorrectionRule storage Tests")

@@ -101,7 +101,9 @@ Two multi-word exceptions, both from production false fires:
   the strict match.
 
 A possessive is matched on its stem and keeps its `'s` ("Kalpash's" →
-"Kalpesh's", never "Kalpesh"). A lowercase term is capitalised only at a
+"Kalpesh's", never "Kalpesh"). Learned rules do the same when no rule
+matches the whole word ("Dev4's" → "dev-full's"), except on an everyday
+stem, where `'s` is usually "is" ("it's"). A lowercase term is capitalised only at a
 sentence start, so mid-sentence "Dev Full" becomes the stored "dev-full".
 
 Before the corrector, `TextNormalizer` fixes what Qwen3-ASR writes the same
@@ -115,18 +117,23 @@ wrong way every time, with no vocabulary involved:
   "buildin.g").
 - Hesitation punctuation goes: "I, don't", ". .", and a full stop before a
   lowercase word ("to be. published"), or after a word no sentence ends on
-  ("but. I do want"). A lone "i" becomes "I".
+  ("but. I do want"). A bare "I." before an everyday word is a pause too
+  ("I. Don't know" → "I don't know"), but not after a single letter or a
+  capitalised word ("A P I. Table", "War I. The"). A lone "i" becomes "I".
 - Glued words are split: "andI", "don'tthink". Spoken file names join:
   "settings dot json" → "settings.json".
 - Function words capitalised mid-sentence ("we have Our data", "I Can do")
-  are lowercased, unless next to another capitalised word (a title).
+  are lowercased, unless next to another capitalised word (a title). A
+  word capitalised only because it starts the sentence doesn't count
+  ("It Could be" → "It could be"; "Game Of Thrones" stays).
 - Immediate repeats collapse ("I I", "with the with the"), except doubles
   that are normal English ("had had", "bye bye") and numbers.
 - Spoken numbers become digits when they are compound, 10 or more, or
   before a plural unit; "percent" becomes "%"; a 1–2 letter acronym joins
   the number ("EC two" → "EC2", "BM twenty five" → "BM25"). "one", numbers
   that start a sentence, and number words that don't form one number
-  ("seven thirty") stay as words.
+  ("seven thirty") stay as words. A range whose first number starts the
+  sentence stays in words on both sides ("Twenty-five to thirty minutes").
 
 The learner normalises the raw text before comparing it with an edit, so
 none of this is learned as a user correction, and the eval scorer turns
@@ -136,7 +143,9 @@ The ranker leaves out vocabulary terms that are everyday words (`It's`,
 `He's`), maps a recent-history term to the vocabulary casing ("Sfn" →
 SFN), and drops one that is a near miss of a vocabulary term ("Marlogic").
 Recent-history terms need two dictations and go out in their usual casing.
-The learner skips edits where both sides are common words (`they` → `I`).
+The learner skips edits where both sides are common words (`they` → `I`),
+and never mints a rule whose match is a vocabulary term (`Niko` →
+`explainer` would have rewritten a friend's name after a second sighting).
 
 That bypass is a **guarantee, not an incidental detail**: the `CommonWords`
 check in `applyVocabulary` is gated on `isSingleWord`, which is what makes
