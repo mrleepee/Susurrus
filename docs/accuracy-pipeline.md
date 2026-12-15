@@ -99,6 +99,11 @@ Two multi-word exceptions, both from production false fires:
   from a term in its last consonant: "DataVic" → Datavid, "Funicam" →
   Funicamp. Only the corrector allows this; the ranker and LLM filter keep
   the strict match.
+- A single `-ly` word that is in the system word list, with a stem that is
+  too, is never fuzzy-matched: "wrongly" is not "Wrangler".
+- A single word right after an acronym or capitalised word is a compound
+  head ("CTS query") and isn't fuzzy-matched, unless a `.`/`?`/`!` sits
+  between them: "L2. Jayender's" → "L2. Jayendra's".
 
 A possessive is matched on its stem and keeps its `'s` ("Kalpash's" →
 "Kalpesh's", never "Kalpesh"). Learned rules do the same when no rule
@@ -117,13 +122,14 @@ wrong way every time, with no vocabulary involved:
   "buildin.g").
 - Hesitation punctuation goes: "I, don't", ". .", and a full stop before a
   lowercase word ("to be. published"), or after a word no sentence ends on
-  ("but. I do want"). A bare "I." before an everyday word is a pause too
+  ("but. I do want"), but not before a lowercase "i" ("implementation. i
+  thought" keeps its stop, then "i" → "I"). A bare "I." before an everyday word is a pause too
   ("I. Don't know" → "I don't know"), but not after a single letter or a
   capitalised word ("A P I. Table", "War I. The"). A lone "i" becomes "I".
 - Glued words are split: "andI", "don'tthink". Spoken file names join:
   "settings dot json" → "settings.json".
-- Function words capitalised mid-sentence ("we have Our data", "I Can do")
-  are lowercased, unless next to another capitalised word (a title). A
+- Function words capitalised mid-sentence ("we have Our data", "I Can do",
+  "be As real", "query, Which has") are lowercased, unless next to another capitalised word (a title). A
   word capitalised only because it starts the sentence doesn't count
   ("It Could be" → "It could be"; "Game Of Thrones" stays).
 - Immediate repeats collapse ("I I", "with the with the"), except doubles
@@ -134,6 +140,12 @@ wrong way every time, with no vocabulary involved:
   that start a sentence, and number words that don't form one number
   ("seven thirty") stay as words. A range whose first number starts the
   sentence stays in words on both sides ("Twenty-five to thirty minutes").
+  Ordinals after a tens word become digits ("twenty-fourth" / "twenty
+  fourth" → "24th"; spaced "twenty second" stays, as it is usually a
+  duration). A number read digit by digit becomes one number: three
+  single digits ("one five one" → "151") or a digit and a tens word of 60+
+  ("one eighty" → "180", "one seventy five" → "175"). Tens below 60 could
+  be a time ("seven thirty"), and longer digit strings stay words.
 
 The learner normalises the raw text before comparing it with an edit, so
 none of this is learned as a user correction, and the eval scorer turns
@@ -143,6 +155,11 @@ The ranker leaves out vocabulary terms that are everyday words (`It's`,
 `He's`), maps a recent-history term to the vocabulary casing ("Sfn" →
 SFN), and drops one that is a near miss of a vocabulary term ("Marlogic").
 Recent-history terms need two dictations and go out in their usual casing.
+A History re-edit is diffed from the stored text, not `rawText`: the
+review-panel edit was already recorded once, and diffing from raw counted it
+again on every re-edit ("the mall" → "them all" activated after one real
+edit). The same save updates the matching unverified eval clip's
+reference, when recordings are kept.
 The learner skips edits where both sides are common words (`they` → `I`),
 and never mints a rule whose match is a vocabulary term (`Niko` →
 `explainer` would have rewritten a friend's name after a second sighting).

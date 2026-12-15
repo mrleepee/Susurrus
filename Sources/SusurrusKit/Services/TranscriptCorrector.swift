@@ -219,6 +219,10 @@ public struct TranscriptCorrector: TranscriptCorrecting {
                       // deletes the "in".
                       !(!isSingleWord && window.words.contains { byNormalized[Self.normalize($0)] != nil }),
                       !(isSingleWord && CommonWords.containsOrInflection(candidateNorm)),
+                      // "flagged one good paper wrongly" → "Wrangler" (12-09):
+                      // an English adverb built on an English word is never
+                      // a misspelt name.
+                      !(isSingleWord && Self.isEnglishAdverb(candidateNorm)),
                       // A window that starts or ends with an everyday word is
                       // a word plus its neighbour: "Kalpash a" → "Kalpesh"
                       // ate the "a", "a pattern" → "Apatin" (10-29, 11-10).
@@ -354,6 +358,14 @@ public struct TranscriptCorrector: TranscriptCorrecting {
         return words.allSatisfy { CommonWords.top.contains(normalize($0)) }
     }
 
+    /// "wrongly", "quickly": an `-ly` word in the dictionary whose stem is
+    /// too.
+    static func isEnglishAdverb(_ word: String, dictionary: EnglishDictionary = .shared) -> Bool {
+        guard word.count >= 6, word.hasSuffix("ly") else { return false }
+        let stem = String(word.dropLast(2))
+        return dictionary.contains(word) && dictionary.contains(stem)
+    }
+
     private static func hasEverydayEdgeWord(_ words: [String]) -> Bool {
         guard let first = words.first, let last = words.last else { return false }
         return CommonWords.top.contains(normalize(first)) || CommonWords.top.contains(normalize(last))
@@ -362,10 +374,15 @@ public struct TranscriptCorrector: TranscriptCorrecting {
     /// Whether the word before `window` is a name or acronym modifier ("CTS
     /// query", "Cypher query"), making the window's word a compound head noun
     /// rather than a misspelling. Modifier = all-caps (2+ letters, sentence
-    /// start or not), or capitalised and not sentence-initial.
+    /// start or not), or capitalised and not sentence-initial. A sentence end
+    /// between the two breaks the link: "L2. Jayender's" is a new sentence,
+    /// not a compound (12-08).
     private static func followsNameModifier(_ window: Window, tokens: [WordToken], in text: String) -> Bool {
         guard window.tokenIndex > 0 else { return false }
         let previous = tokens[window.tokenIndex - 1]
+        if text[previous.range.upperBound..<window.range.lowerBound].contains(where: { ".?!".contains($0) }) {
+            return false
+        }
         let word = previous.word
         if word.count >= 2, word.contains(where: \.isLetter), word == word.uppercased() {
             return true
