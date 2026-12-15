@@ -83,6 +83,24 @@ public struct EvalCaptureStore: Sendable {
         return entry
     }
 
+    /// A dictation edited again in History: the newest unverified clip whose
+    /// reference is the old text takes the new text, so the clip's reference
+    /// matches what the user approved (12-07, 12-09, 12-10). Verified clips
+    /// carry the user's review and are left alone. Returns whether a clip
+    /// changed.
+    @discardableResult
+    public func updateReference(from oldText: String, to newText: String) throws -> Bool {
+        guard oldText != newText,
+              FileManager.default.fileExists(atPath: corpus.directory.path) else { return false }
+        return try corpus.update { entries in
+            guard let index = entries.lastIndex(where: {
+                $0.source == "captured" && !$0.verified && $0.reference == oldText
+            }) else { return false }
+            entries[index].reference = newText
+            return true
+        }
+    }
+
     /// Clips to drop so at most `maxClips` remain: oldest first, unverified
     /// before verified, since a verified clip carries the user's review work.
     static func evictions(_ entries: [EvalManifestEntry], maxClips: Int) -> [EvalManifestEntry] {

@@ -27,6 +27,9 @@ struct HistoryView: View {
                             HStack {
                                 Button("Save") {
                                     historyManager.updateText(id: item.id, newText: editText)
+                                    if UserDefaults.standard.bool(forKey: EvalCaptureStore.enabledKey) {
+                                        _ = try? EvalCaptureStore().updateReference(from: item.text, to: editText)
+                                    }
                                     editingID = nil
                                     loadItems()
                                 }

@@ -107,7 +107,9 @@ struct TranscriptionHistoryManagerTests {
         manager.updateText(id: item.id, newText: "corrected output")
 
         #expect(mock.recordedCorrections.count == 1)
-        #expect(mock.recordedCorrections[0].raw == "raw asr output")
+        // Diffed from the stored text, not rawText: the corrector's fixes
+        // and any review-panel edit were never the user's change here.
+        #expect(mock.recordedCorrections[0].raw == "raw ASR output")
         #expect(mock.recordedCorrections[0].edited == "corrected output")
     }
 

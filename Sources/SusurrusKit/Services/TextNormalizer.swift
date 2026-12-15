@@ -129,9 +129,11 @@ public enum TextNormalizer {
 
     /// A word, then a stop, then whitespace and a lowercase letter. The word
     /// must be plain letters with nothing glued before it ("e.g." and "v1."
-    /// don't qualify).
+    /// don't qualify). A lowercase "i" ("implementation. i thought", 12-10)
+    /// is Qwen's lowercase pronoun, not a continuation: the stop stays and
+    /// `loneLowercaseI` capitalises it.
     private static let strayStopRegex = try! NSRegularExpression(
-        pattern: "(?<![\\p{L}\\p{N}.'’\\-/])(\\p{L}+)(\\.)(?=[ \\t]+\\p{Ll})"
+        pattern: "(?<![\\p{L}\\p{N}.'’\\-/])(\\p{L}+)(\\.)(?=[ \\t]+(?!i\\b|i['’])\\p{Ll})"
     )
 
     private static let abbreviations: Set<String> = [
@@ -250,6 +252,8 @@ public enum TextNormalizer {
         "can", "could", "would", "should", "we", "our", "you", "your", "they", "their",
         "it", "it's", "its", "this", "that", "then", "if", "of", "for", "with", "at",
         "from", "think", "know", "see", "want", "do", "does", "have", "has", "there",
+        // "be As real", "query, Which has" (12-10). Not "will": also a name.
+        "as", "which",
     ]
 
     private static func isMidSentence(before index: String.Index, in text: String) -> Bool {
@@ -401,7 +405,7 @@ public enum TextNormalizer {
     private static func numberEdit(
         _ run: NumberRun, at i: Int, tokens: [Token], text: String, all: Bool
     ) -> (range: Range<String.Index>, text: String, end: Int)? {
-        guard run.value >= 0, let rendered = render(run.words) else { return nil }
+        guard run.value >= 0, let rendered = run.rendered ?? render(run.words) else { return nil }
         let range = tokens[i].range.lowerBound..<tokens[run.end - 1].range.upperBound
         let next = run.end < tokens.count ? tokens[run.end] : nil
         let nextIsAdjacent = next.map { onlySpaces(text[range.upperBound..<$0.range.lowerBound]) } ?? false
@@ -493,6 +497,9 @@ public enum TextNormalizer {
         let words: [String]
         let value: Int
         let end: Int
+        /// Set when the digits aren't `render(words)`: an ordinal ("24th")
+        /// or a spoken digit string ("151").
+        var rendered: String? = nil
     }
 
     private static func wordTokens(_ text: String) -> [Token] {
@@ -549,11 +556,59 @@ public enum TextNormalizer {
         // led nowhere is dropped first.
         while let last = words.last, last == "a" || last == "and" { words.removeLast() }
         guard !words.isEmpty else { return nil }
+        let end = start + words.count
         guard let value = parse(words) else {
-            return NumberRun(words: words, value: -1, end: start + words.count)
+            if let digits = spokenDigits(words) {
+                return NumberRun(words: words, value: Int(digits) ?? 0, end: end, rendered: digits)
+            }
+            return NumberRun(words: words, value: -1, end: end)
         }
-        return NumberRun(words: words, value: value, end: start + words.count)
+        // "twenty-fourth" → "24th", not "20-fourth" (12-09), and "twenty
+        // seventh" → "27th", not "20 seventh". Spaced "twenty second" is
+        // left: it is usually a duration.
+        if end < tokens.count, let tens = numberValue[words.last ?? ""], (20...90).contains(tens),
+           let unit = ordinalUnits[tokens[end].lower] {
+            let gap = text[tokens[end - 1].range.upperBound..<tokens[end].range.lowerBound]
+            if gap == "-" || (gap == " " && tokens[end].lower != "second") {
+                let total = value + unit
+                return NumberRun(words: words + [tokens[end].lower], value: total, end: end + 1,
+                                 rendered: "\(total)\(ordinalSuffix(total))")
+            }
+        }
+        return NumberRun(words: words, value: value, end: end)
     }
+
+    /// A number read digit by digit, as tickets are: "one five one" → "151",
+    /// "one one nine" → "119", "one eighty" → "180", "one seventy five" →
+    /// "175" (12-09 to 12-14). Three digits exactly, or a digit and a tens
+    /// word of sixty or more, which can't be minutes past the hour ("seven
+    /// thirty" stays). Longer strings ("three six nine three") stay words.
+    private static func spokenDigits(_ words: [String]) -> String? {
+        let values = words.compactMap { numberValue[$0] }
+        guard values.count == words.count, let first = values.first, (1...9).contains(first) else { return nil }
+        if values.count == 3, values.allSatisfy({ (0...9).contains($0) }) {
+            return values.map(String.init).joined()
+        }
+        guard (2...3).contains(values.count), (60...90).contains(values[1]) else { return nil }
+        if values.count == 2 { return "\(first)\(values[1])" }
+        guard (1...9).contains(values[2]) else { return nil }
+        return "\(first)\(values[1] + values[2])"
+    }
+
+    private static func ordinalSuffix(_ n: Int) -> String {
+        if (11...13).contains(n % 100) { return "th" }
+        switch n % 10 {
+        case 1: return "st"
+        case 2: return "nd"
+        case 3: return "rd"
+        default: return "th"
+        }
+    }
+
+    private static let ordinalUnits: [String: Int] = [
+        "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+        "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+    ]
 
     /// Standard English number grammar; nil if the words aren't one number
     /// ("seven thirty", "three six nine", "nineteen eighty-four").

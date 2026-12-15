@@ -58,11 +58,11 @@ public final class TranscriptionHistoryManager: @unchecked Sendable {
             items[index] = updatedItem
             save(items)
 
-            // Record correction pair for F10
-            let raw = updatedItem.rawText ?? oldText
-            if raw != newText {
-                recorded = (raw, newText)
-            }
+            // Record the user's own change: the stored text already holds
+            // the corrector's fixes and any edit made in the review panel,
+            // which was recorded then. Diffing from `rawText` counted the
+            // panel edit a second time on every re-edit (12-10, "the mall").
+            recorded = (oldText, newText)
         }
         // Outside the lock: recordCorrection takes its own lock and may
         // fire user-facing callbacks.
