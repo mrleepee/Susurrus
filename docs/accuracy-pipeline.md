@@ -119,7 +119,9 @@ wrong way every time, with no vocabulary involved:
   decode time.
 - Split contractions are rejoined ("don''t", "it' s", "don'. T"), and a
   comma or stop inside a word is removed when the result is a word ("run,s",
-  "buildin.g").
+  "buildin.g"). A word whose end Qwen wrote in capitals is lowercased when
+  it is an English word ("binaURAL" → "binaural", "crossoVERS" →
+  "crossovers"); "macOS", "mongoDB" and non-words stay.
 - Hesitation punctuation goes: "I, don't", ". .", and a full stop before a
   lowercase word ("to be. published"), or after a word no sentence ends on
   ("but. I do want"), but not before a lowercase "i" ("implementation. i
@@ -129,13 +131,15 @@ wrong way every time, with no vocabulary involved:
 - Glued words are split: "andI", "don'tthink". Spoken file names join:
   "settings dot json" → "settings.json".
 - Function words capitalised mid-sentence ("we have Our data", "I Can do",
-  "be As real", "query, Which has") are lowercased, unless next to another capitalised word (a title). A
+  "be As real", "query, Which has", "and We're continuing") are lowercased, unless next to another capitalised word (a title). A
   word capitalised only because it starts the sentence doesn't count
   ("It Could be" → "It could be"; "Game Of Thrones" stays).
 - Immediate repeats collapse ("I I", "with the with the"), except doubles
-  that are normal English ("had had", "bye bye") and numbers.
+  that are normal English ("had had", "bye bye", "plus plus") and numbers.
+  "C plus plus" becomes "C++".
 - Spoken numbers become digits when they are compound, 10 or more, or
-  before a plural unit; "percent" becomes "%"; a 1–2 letter acronym joins
+  before a plural unit; "percent" becomes "%", after spoken numbers and
+  after digits the recogniser wrote ("40 percent" → "40%"); a 1–2 letter acronym joins
   the number ("EC two" → "EC2", "BM twenty five" → "BM25"). "one", numbers
   that start a sentence, and number words that don't form one number
   ("seven thirty") stay as words. A range whose first number starts the
@@ -144,8 +148,9 @@ wrong way every time, with no vocabulary involved:
   fourth" → "24th"; spaced "twenty second" stays, as it is usually a
   duration). A number read digit by digit becomes one number: three
   single digits ("one five one" → "151") or a digit and a tens word of 60+
-  ("one eighty" → "180", "one seventy five" → "175"). Tens below 60 could
-  be a time ("seven thirty"), and longer digit strings stay words.
+  ("one eighty" → "180", "one seventy five" → "175"), at a sentence start
+  too ("One four five is good" → "145 is good"). Tens below 60 could be a
+  time ("seven thirty"), and longer digit strings stay words.
 
 The learner normalises the raw text before comparing it with an edit, so
 none of this is learned as a user correction, and the eval scorer turns
