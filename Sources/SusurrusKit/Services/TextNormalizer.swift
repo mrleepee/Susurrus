@@ -13,15 +13,18 @@ public enum TextNormalizer {
         s = stripNonLatinScript(s)
         s = rejoinContractions(s)
         s = inWordPunctuation(s)
+        s = shoutedWordEnds(s)
         s = strayPunctuation(s)
         s = gluedWords(s)
         s = splitSentences(s)
         s = spokenFileNames(s)
         s = loneLowercaseI(s)
         s = midSentenceCapitals(s)
+        s = spokenCPlusPlus(s)
         s = collapseRepeats(s)
         s = countryAbbreviations(s)
         s = spokenNumbers(s)
+        s = digitPercent(s)
         return s
     }
 
@@ -90,6 +93,29 @@ public enum TextNormalizer {
         }
         return s
     }
+
+    /// "binaURAL" → "binaural", "crossoVERS" → "crossovers" (12-15 to
+    /// 12-16): Qwen sometimes writes the end of a word in capitals. Only
+    /// lowercased when the head has 3+ lowercase letters, the tail 3+
+    /// capitals, and the whole word is English, so "macOS", "mongoDB",
+    /// "pgSQL" and invented names stay.
+    static func shoutedWordEnds(_ text: String, dictionary: EnglishDictionary = .shared) -> String {
+        guard dictionary.isAvailable else { return text }
+        let ns = text as NSString
+        var result = text
+        for match in shoutedEndRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let lower = ns.substring(with: match.range).lowercased()
+            let known = dictionary.contains(lower)
+                || (lower.hasSuffix("s") && dictionary.contains(String(lower.dropLast())))
+            guard known, let range = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(range, with: lower)
+        }
+        return result
+    }
+
+    private static let shoutedEndRegex = try! NSRegularExpression(
+        pattern: "(?<![\\p{L}\\p{N}'’\\-])\\p{Ll}{3,}\\p{Lu}{3,}(?![\\p{L}\\p{N}'’\\-])"
+    )
 
     private static let inWordRegex = try! NSRegularExpression(
         pattern: "(?<![\\p{L}\\p{N}.,'’])(\\p{L}{2,})[.,](\\p{L}{1,2})(?![\\p{L}\\p{N}'’]|\\.\\p{L})"
@@ -254,6 +280,8 @@ public enum TextNormalizer {
         "from", "think", "know", "see", "want", "do", "does", "have", "has", "there",
         // "be As real", "query, Which has" (12-10). Not "will": also a name.
         "as", "which",
+        // "and There's Delta", "and We're continuing" (12-17).
+        "there's", "we're",
     ]
 
     private static func isMidSentence(before index: String.Index, in text: String) -> Bool {
@@ -332,7 +360,16 @@ public enum TextNormalizer {
         "had", "that", "is", "bye", "so", "very", "really", "no", "yeah", "yes", "ha", "hey", "oh", "ah",
         "la", "na", "knock", "tut", "chop", "there", "well", "now", "more", "many", "much", "far", "long",
         "round", "over", "again", "too", "go", "boo", "bla", "blah", "ho", "hip", "hush",
+        "plus",
     ]
+
+    /// "C plus plus" → "C++" (12-16), before the repeat collapse would turn
+    /// it into "C plus".
+    static func spokenCPlusPlus(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: "(?<![\\p{L}\\p{N}'’\\-])[Cc] plus plus(?![\\p{L}\\p{N}'’\\-])",
+            with: "C++", options: .regularExpression)
+    }
 
     // MARK: - Country abbreviations
 
@@ -444,7 +481,9 @@ public enum TextNormalizer {
         let percent = nextIsAdjacent && next?.lower == "percent"
         let unit = nextIsAdjacent && next.map { units.contains($0.lower) } == true
         let kilo = nextIsAdjacent && next?.lower == "k"
-        let qualifies = all
+        // A ticket number read digit by digit qualifies at a sentence start
+        // too: "One four five is good with that" → "145 is good" (12-16, 12-17).
+        let qualifies = all || run.isDigitString
             || ((run.words.count > 1 || run.value >= 10 || ((percent || unit || kilo) && run.value > 1))
                 && !TranscriptCorrector.isSentenceStart(range.lowerBound, in: text))
         guard qualifies else { return nil }
@@ -487,6 +526,14 @@ public enum TextNormalizer {
         return (start..<range.upperBound, lead + rendered, run.end)
     }
 
+    /// "40 percent" → "40%" (12-12, 12-16): the recogniser wrote the digits
+    /// itself, so `spokenNumbers` never saw a number word to convert.
+    static func digitPercent(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: "(?<![\\p{L}\\p{N}.,])(\\d+(?:\\.\\d+)?) (?:percent|per cent)(?![\\p{L}\\p{N}'’\\-])",
+            with: "$1%", options: .regularExpression)
+    }
+
     private struct Token {
         let text: String
         let lower: String
@@ -500,6 +547,8 @@ public enum TextNormalizer {
         /// Set when the digits aren't `render(words)`: an ordinal ("24th")
         /// or a spoken digit string ("151").
         var rendered: String? = nil
+        /// A spoken digit string ("one five one"), not an ordinal.
+        var isDigitString = false
     }
 
     private static func wordTokens(_ text: String) -> [Token] {
@@ -559,7 +608,8 @@ public enum TextNormalizer {
         let end = start + words.count
         guard let value = parse(words) else {
             if let digits = spokenDigits(words) {
-                return NumberRun(words: words, value: Int(digits) ?? 0, end: end, rendered: digits)
+                return NumberRun(words: words, value: Int(digits) ?? 0, end: end, rendered: digits,
+                                 isDigitString: true)
             }
             return NumberRun(words: words, value: -1, end: end)
         }

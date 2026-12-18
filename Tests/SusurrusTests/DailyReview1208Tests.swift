@@ -69,7 +69,6 @@ struct DailyReview1208Tests {
         "we go one by one",
         "one or two of them",
         "three six nine three",
-        "One five one is the ticket.",
         "Twenty-fourth of December works.",
     ])
     func digitStringsLeftAlone(input: String) {
