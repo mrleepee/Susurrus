@@ -19,7 +19,10 @@ public enum TextNormalizer {
         s = spokenFileNames(s)
         s = loneLowercaseI(s)
         s = midSentenceCapitals(s)
+        s = cPlusPlus(s)
         s = collapseRepeats(s)
+        s = gluedComma(s)
+        s = lowercaseMixedCase(s)
         s = countryAbbreviations(s)
         s = spokenNumbers(s)
         return s
@@ -289,6 +292,45 @@ public enum TextNormalizer {
             || (afterIsAdjacent && isTitle(nextWord))
     }
 
+    // MARK: - C++, glued commas, mixed case
+
+    /// "C plus plus" → "C++" (12-16: the repeat collapse made it "C plus").
+    static func cPlusPlus(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: "(?<![\\p{L}\\p{N}])([Cc]) plus plus(?![\\p{L}\\p{N}])", with: "C++", options: .regularExpression)
+    }
+
+    /// "it,And" → "it, And" (12-19). Words of two letters or more on both
+    /// sides, so "1,000" and "a,b" are untouched.
+    static func gluedComma(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: "(?<=\\p{L}{2}),(?=\\p{L}{2})", with: ", ", options: .regularExpression)
+    }
+
+    private static let mixedCaseRegex = try! NSRegularExpression(pattern: "\\b([a-z]{2,})([A-Z]{3,})\\b")
+    /// Tails that are real acronyms in camel-case names (webRTC, restAPI).
+    private static let acronymTails: Set<String> = [
+        "API", "SQL", "URL", "CSS", "XML", "DOM", "SDK", "CLI", "GPU", "CPU", "RTC", "UDF", "SSH", "TLS",
+        "SSL", "HTML", "JSON", "HTTP", "HTTPS", "YAML", "REST", "UUID", "ASR", "LLM", "RAG", "CSV", "PDF",
+        "AWS", "GCP", "SRE", "CRM", "ERP", "OCR", "TTS", "NLP", "RPC", "IDE", "PRO", "MAX",
+    ]
+    private static let osNames: Set<String> = ["macOS", "tvOS", "watchOS", "visionOS", "ipadOS", "iPadOS"]
+
+    /// "binaURAL" → "binaural", "crossoVERS" → "crossovers" (12-15, 12-16):
+    /// Qwen sometimes caps the end of a word. Two or more lower-case letters
+    /// then three or more capitals; known acronym tails and OS names stay.
+    static func lowercaseMixedCase(_ text: String) -> String {
+        let ns = text as NSString
+        var result = text
+        for m in mixedCaseRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let word = ns.substring(with: m.range)
+            let tail = ns.substring(with: m.range(at: 2))
+            guard !osNames.contains(word), !acronymTails.contains(tail), let r = Range(m.range, in: result) else { continue }
+            result.replaceSubrange(r, with: word.lowercased())
+        }
+        return result
+    }
+
     // MARK: - Repeats
 
     /// "I I should" → "I should", "with the with the" → "with the". Doubles
@@ -331,7 +373,7 @@ public enum TextNormalizer {
     private static let legitimateDoubles: Set<String> = [
         "had", "that", "is", "bye", "so", "very", "really", "no", "yeah", "yes", "ha", "hey", "oh", "ah",
         "la", "na", "knock", "tut", "chop", "there", "well", "now", "more", "many", "much", "far", "long",
-        "round", "over", "again", "too", "go", "boo", "bla", "blah", "ho", "hip", "hush",
+        "round", "over", "again", "too", "go", "boo", "bla", "blah", "ho", "hip", "hush", "plus",
     ]
 
     // MARK: - Country abbreviations
@@ -446,7 +488,7 @@ public enum TextNormalizer {
         let kilo = nextIsAdjacent && next?.lower == "k"
         let qualifies = all
             || ((run.words.count > 1 || run.value >= 10 || ((percent || unit || kilo) && run.value > 1))
-                && !TranscriptCorrector.isSentenceStart(range.lowerBound, in: text))
+                && (!TranscriptCorrector.isSentenceStart(range.lowerBound, in: text) || run.isDigitString))
         guard qualifies else { return nil }
 
         // "Twenty-five to thirty minutes" (12-03): the first number stays in
@@ -500,6 +542,9 @@ public enum TextNormalizer {
         /// Set when the digits aren't `render(words)`: an ordinal ("24th")
         /// or a spoken digit string ("151").
         var rendered: String? = nil
+        /// Digits spoken one by one ("one four five"): a ticket number is
+        /// converted even at a sentence start (12-16, 12-17).
+        var isDigitString = false
     }
 
     private static func wordTokens(_ text: String) -> [Token] {
@@ -559,7 +604,7 @@ public enum TextNormalizer {
         let end = start + words.count
         guard let value = parse(words) else {
             if let digits = spokenDigits(words) {
-                return NumberRun(words: words, value: Int(digits) ?? 0, end: end, rendered: digits)
+                return NumberRun(words: words, value: Int(digits) ?? 0, end: end, rendered: digits, isDigitString: true)
             }
             return NumberRun(words: words, value: -1, end: end)
         }

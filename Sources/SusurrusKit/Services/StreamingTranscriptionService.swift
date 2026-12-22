@@ -762,7 +762,7 @@ public actor StreamingTranscriptionService {
 
         if let qwen3 {
             let terms = Array((vocabularySelector?(previewText) ?? []).prefix(Qwen3ASRTranscriber.maxContextTerms))
-            let result = await qwen3Decode(samples: samples, terms: terms, engine: qwen3)
+            let result = await qwen3Decode(samples: samples, terms: terms, previewText: previewText, engine: qwen3)
             if result.outcome != .failed { return result }
             trace("stop: Qwen3-ASR failed (\(result.failure ?? "?")) — falling back to Whisper")
         }
@@ -817,7 +817,7 @@ public actor StreamingTranscriptionService {
 
     /// The Qwen3-ASR stop-time decode: same guards as Parakeet, with the
     /// ranked vocabulary as context (recorded as the clip's prompt terms).
-    private func qwen3Decode(samples: [Float], terms: [String], engine: Qwen3ASRTranscriber) async -> FinalTranscript {
+    private func qwen3Decode(samples: [Float], terms: [String], previewText: String, engine: Qwen3ASRTranscriber) async -> FinalTranscript {
         guard samples.count >= FinalTranscriber.minSamples else { return .skipped(.tooShort) }
         let seconds = Double(samples.count) / 16_000
         let peak = samples.reduce(Float(0)) { max($0, abs($1)) }
@@ -825,9 +825,22 @@ public actor StreamingTranscriptionService {
         guard peak >= FinalTranscriber.silencePeak else { return .skipped(.silent) }
 
         let start = Date()
-        let text: String
+        var text: String
         do {
             text = try await engine.transcribe(samples: samples, terms: terms)
+            // 12-17: Qwen echoed its context list; 12-18: a 140 s clip
+            // stopped mid-word at 178 chars. Decode again without context,
+            // and fall back to Whisper if the output is still bad.
+            if let problem = Qwen3OutputGuard.problem(text: text, terms: terms, previewText: previewText, audioSeconds: seconds) {
+                trace("decode: \(problem.rawValue) (\(text.count) chars) — decoding again without context")
+                text = try await engine.transcribe(samples: samples, terms: [])
+                if let again = Qwen3OutputGuard.problem(text: text, terms: [], previewText: previewText, audioSeconds: seconds) {
+                    trace("decode: \(again.rawValue) again — falling back to Whisper")
+                    var failed = FinalTranscript.skipped(.failed)
+                    failed.failure = again.rawValue
+                    return failed
+                }
+            }
         } catch {
             var failed = FinalTranscript.skipped(.failed)
             failed.failure = "\(error)"
