@@ -145,7 +145,18 @@ wrong way every time, with no vocabulary involved:
   duration). A number read digit by digit becomes one number: three
   single digits ("one five one" → "151") or a digit and a tens word of 60+
   ("one eighty" → "180", "one seventy five" → "175"). Tens below 60 could
-  be a time ("seven thirty"), and longer digit strings stay words.
+  be a time ("seven thirty"), and longer digit strings stay words. Digit
+  strings convert even at a sentence start ("One four five is" → "145 is").
+- "C plus plus" → "C++" (and "plus" is not collapsed as a repeat).
+- A comma glued to a word ("it,And") gets a space.
+- Capitals ending a lower-case word ("binaURAL" → "binaural"): two or more
+  lower-case letters then three or more capitals. OS names (macOS) and
+  acronym tails (webRTC, restAPI) stay.
+
+`Qwen3OutputGuard` checks each Qwen decode: if the output is the context
+list echoed back, or a clip over 30 s came out under 40% of the Whisper
+preview's length, it decodes again without context; if that is still bad,
+the Whisper final decode is used.
 
 The learner normalises the raw text before comparing it with an edit, so
 none of this is learned as a user correction, and the eval scorer turns
