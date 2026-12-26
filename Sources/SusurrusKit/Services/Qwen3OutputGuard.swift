@@ -15,7 +15,9 @@ enum Qwen3OutputGuard {
 
     static func problem(text: String, terms: [String], previewText: String, audioSeconds: Double) -> Problem? {
         if isContextEcho(text, terms: terms) { return .contextEcho }
-        let preview = previewText.trimmingCharacters(in: .whitespacesAndNewlines).count
+        // The preview arrives with Whisper's <|…|> tokens in it. Counting them
+        // rejected a full 461-char decode against a 454-char preview (12-22).
+        let preview = StreamingTranscriptionService.stripNoiseTokens(from: previewText).count
         if audioSeconds > minSeconds, preview > 200,
            Double(text.trimmingCharacters(in: .whitespacesAndNewlines).count) < Double(preview) * minRatio {
             return .shortOutput

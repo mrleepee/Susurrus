@@ -12,4 +12,29 @@ public enum DebugLog {
             || env["XCTestConfigurationFilePath"] != nil || env["XCTestSessionIdentifier"] != nil
             || NSClassFromString("XCTestCase") != nil
     }()
+
+    /// Appends to the log and drops the line if that fails. The older
+    /// `write(_:)` raises an exception Swift can't catch, so a full disk
+    /// aborted the app at launch (12-23).
+    public static func append(_ line: String, toPath path: String) {
+        let data = Data(line.utf8)
+        if let handle = FileHandle(forWritingAtPath: path) {
+            append(data, to: handle)
+        } else {
+            FileManager.default.createFile(atPath: path, contents: data)
+        }
+    }
+
+    /// Returns false when the write failed. Closes the handle either way.
+    @discardableResult
+    static func append(_ data: Data, to handle: FileHandle) -> Bool {
+        defer { try? handle.close() }
+        do {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: data)
+            return true
+        } catch {
+            return false
+        }
+    }
 }
