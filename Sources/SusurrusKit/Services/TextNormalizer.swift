@@ -627,11 +627,13 @@ public enum TextNormalizer {
     /// "one one nine" → "119", "one eighty" → "180", "one seventy five" →
     /// "175" (12-09 to 12-14). Three digits exactly, or a digit and a tens
     /// word of sixty or more, which can't be minutes past the hour ("seven
-    /// thirty" stays). Longer strings ("three six nine three") stay words.
+    /// thirty" stays). Longer strings ("three six nine three") stay words,
+    /// and so does counting up ("file name one two three etc", 12-23).
     private static func spokenDigits(_ words: [String]) -> String? {
         let values = words.compactMap { numberValue[$0] }
         guard values.count == words.count, let first = values.first, (1...9).contains(first) else { return nil }
         if values.count == 3, values.allSatisfy({ (0...9).contains($0) }) {
+            if values[1] == first + 1, values[2] == first + 2 { return nil }
             return values.map(String.init).joined()
         }
         guard (2...3).contains(values.count), (60...90).contains(values[1]) else { return nil }
