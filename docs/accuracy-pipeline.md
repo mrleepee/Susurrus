@@ -94,7 +94,8 @@ Two multi-word exceptions, both from production false fires:
   "app is" from `APIs`.
 - A multi-word fuzzy window whose first or last word is in
   `CommonWords.top` is skipped: "Kalpash a" is a name plus "a", not a
-  split misspelling ("dev smal" and "Harnad h" still join).
+  split misspelling ("dev smal" and "Harnad h" still join). "letter" is in
+  the list because "the I N E letter" became "the I N El Tarter".
 - A long single word (6+ letters, not in the system word list) may differ
   from a term in its last consonant: "DataVic" → Datavid, "Funicam" →
   Funicamp. Only the corrector allows this; the ranker and LLM filter keep
@@ -119,7 +120,8 @@ wrong way every time, with no vocabulary involved:
   decode time.
 - Split contractions are rejoined ("don''t", "it' s", "don'. T"), and a
   comma or stop inside a word is removed when the result is a word ("run,s",
-  "buildin.g").
+  "buildin.g"). A curly apostrophe or acute accent between letters becomes a
+  straight apostrophe ("Let´s" → "Let's").
 - Hesitation punctuation goes: "I, don't", ". .", and a full stop before a
   lowercase word ("to be. published"), or after a word no sentence ends on
   ("but. I do want"), but not before a lowercase "i" ("implementation. i
@@ -133,7 +135,10 @@ wrong way every time, with no vocabulary involved:
   word capitalised only because it starts the sentence doesn't count
   ("It Could be" → "It could be"; "Game Of Thrones" stays).
 - Immediate repeats collapse ("I I", "with the with the"), except doubles
-  that are normal English ("had had", "bye bye") and numbers.
+  that are normal English ("had had", "bye bye") and numbers. "is is"
+  collapses ("the idea here is is that") except after a pronoun or in a
+  sentence with a clause word before it ("what it is is", "how the
+  plan is is").
 - Spoken numbers become digits when they are compound, 10 or more, or
   before a plural unit; "percent" becomes "%"; a 1–2 letter acronym joins
   the number ("EC two" → "EC2", "BM twenty five" → "BM25"). "one", numbers

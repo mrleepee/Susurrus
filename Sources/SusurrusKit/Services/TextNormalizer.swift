@@ -21,6 +21,7 @@ public enum TextNormalizer {
         s = midSentenceCapitals(s)
         s = cPlusPlus(s)
         s = collapseRepeats(s)
+        s = doubledIs(s)
         s = gluedComma(s)
         s = lowercaseMixedCase(s)
         s = countryAbbreviations(s)
@@ -52,10 +53,13 @@ public enum TextNormalizer {
     // MARK: - Apostrophes
 
     /// "don''t" → "don't", "it' s" → "it's", "don'. T" → "don't",
-    /// "we don' need" → "we don't need", raw "It'S" → "It's".
+    /// "we don' need" → "we don't need", raw "It'S" → "It's". A curly
+    /// apostrophe or acute accent between letters becomes a straight one:
+    /// one clip mixed "Let's", "Let’s" and "Let´s" (12-27).
     static func rejoinContractions(_ text: String) -> String {
         var s = text
         s = s.replacingOccurrences(of: "(?<=\\p{L})(['’])\\1(?=\\p{L})", with: "$1", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?<=\\p{L})[’´](?=\\p{L})", with: "'", options: .regularExpression)
         s = s.replacingOccurrences(of: "(?<=\\p{L}n)(['’])\\.?\\s?[Tt]\\b", with: "$1t", options: .regularExpression)
         s = s.replacingOccurrences(
             of: "(?<=\\p{L})(['’])\\s(s|t|re|ve|ll|d|m)\\b", with: "$1$2", options: .regularExpression
@@ -369,6 +373,39 @@ public enum TextNormalizer {
         pattern: "(?<![\\p{L}\\p{N}'’\\-])(\\p{L}+(?:['’]\\p{L}+)?[ \\t]+\\p{L}+(?:['’]\\p{L}+)?)[ \\t]+\\1(?![\\p{L}\\p{N}'’\\-])",
         options: [.caseInsensitive]
     )
+
+    /// "One of the ideas here is is that" → "here is that" (11-14, 12-01,
+    /// 12-28). "is is" is normal English when the first one closes a clause
+    /// ("what it is is", "how the plan is is unclear"), so it stays after a
+    /// pronoun and in any sentence with a clause word before it.
+    static func doubledIs(_ text: String) -> String {
+        let ns = text as NSString
+        var result = text
+        for match in doubledIsRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let before = ns.substring(to: match.range.location)
+            let sentence = before.split(whereSeparator: { ".?!\n".contains($0) }).last.map(String.init) ?? ""
+            // Nothing before it in the sentence: no subject, so leave it.
+            guard !sentence.trimmingCharacters(in: .whitespaces).isEmpty,
+                  before.last(where: { $0 != " " }).map({ $0.isLetter || $0.isNumber }) == true else { continue }
+            let words = sentence.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+            guard let previous = words.last, !clauseSubjects.contains(previous),
+                  !words.contains(where: clauseWords.contains),
+                  let range = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(range, with: ns.substring(with: match.range(at: 1)))
+        }
+        return result
+    }
+
+    private static let doubledIsRegex = try! NSRegularExpression(
+        pattern: "(?<![\\p{L}\\p{N}'\\-])(is)[ \\t]+is(?![\\p{L}\\p{N}'\\-])"
+    )
+    private static let clauseSubjects: Set<String> = [
+        "it", "that", "this", "there", "he", "she", "who", "which", "one",
+    ]
+    private static let clauseWords: Set<String> = [
+        "what", "whatever", "who", "whoever", "which", "whichever", "where", "wherever", "when", "whenever",
+        "why", "how", "however", "all", "that", "whether", "if", "way",
+    ]
 
     private static let legitimateDoubles: Set<String> = [
         "had", "that", "is", "bye", "so", "very", "really", "no", "yeah", "yes", "ha", "hey", "oh", "ah",
